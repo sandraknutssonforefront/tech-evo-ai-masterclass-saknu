@@ -20,4 +20,13 @@ The harness writes each message to `session.jsonl` as it happens. Open this JSON
 file in a second terminal to inspect the system prompt, prompts, replies, and tool
 results while the agent is running.
 
+Resume a session by passing its JSONL log:
+
+```sh
+node coding-harness/src/loop.ts --resume session.jsonl
+```
+
+The harness loads all messages from the log and appends new messages to the same
+file. The log is the source of truth for the resumed conversation.
+
 To exit the agent, press Ctrl+D at the `>` prompt.

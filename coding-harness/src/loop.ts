@@ -93,8 +93,13 @@ ${process.cwd().replace(/\\/g, "/")}
 </cwd>
 `;
 
-const conversation: Message[] = [{ role: "system", content: systemPrompt }];
-const sessionLogPath = "session.jsonl";
+const resumeArgumentIndex = process.argv.indexOf("--resume");
+const resumeLogPath =
+  resumeArgumentIndex >= 0
+    ? process.argv[resumeArgumentIndex + 1] || "session.jsonl"
+    : null;
+const sessionLogPath = resumeLogPath ?? "session.jsonl";
+const conversation: Message[] = [];
 
 async function logMessage(message: Message): Promise<void> {
   await appendFile(sessionLogPath, `${JSON.stringify(message)}\n`, "utf8");
@@ -125,8 +130,44 @@ async function runLoop(prompt: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await writeFile(sessionLogPath, "", "utf8");
-  await logMessage(conversation[0]!);
+  if (resumeLogPath) {
+    const log = await readFile(resumeLogPath, "utf8");
+    for (const [lineNumber, line] of log.split("\n").entries()) {
+      if (!line.trim()) continue;
+
+      let message: Message;
+      try {
+        message = JSON.parse(line);
+      } catch (error) {
+        throw new Error(
+          `Invalid JSON in ${resumeLogPath} at line ${lineNumber + 1}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+
+      if (
+        (message.role !== "system" &&
+          message.role !== "user" &&
+          message.role !== "assistant") ||
+        typeof message.content !== "string"
+      ) {
+        throw new Error(
+          `Invalid message in ${resumeLogPath} at line ${lineNumber + 1}`,
+        );
+      }
+
+      conversation.push(message);
+    }
+
+    if (conversation.length === 0) {
+      throw new Error(`Session log is empty: ${resumeLogPath}`);
+    }
+  } else {
+    await writeFile(sessionLogPath, "", "utf8");
+    conversation.push({ role: "system", content: systemPrompt });
+    await logMessage(conversation[0]!);
+  }
 
   process.stdin.setEncoding("utf8");
   process.stdout.write("> ");
