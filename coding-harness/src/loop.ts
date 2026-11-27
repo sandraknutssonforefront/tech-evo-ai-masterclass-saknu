@@ -1,5 +1,5 @@
 import { exec } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 interface Message {
@@ -47,9 +47,31 @@ function extractToolCall(text: string): (() => Promise<string>) | null {
   for (const line of text.split("\n")) {
     const match = line.trim().match(/^tool:\s*(\w+)\((.*)\)$/);
     if (!match) continue;
-    const tool = tools[match[1]!]!;
-    const input = JSON.parse(match[2]!);
-    return async () => `tool_result(${JSON.stringify(await tool(input))})`;
+
+    const toolName = match[1]!;
+    const argumentsText = match[2]!;
+    return async () => {
+      try {
+        const tool = tools[toolName];
+        if (!tool) {
+          throw new Error(`Unknown tool: ${toolName}`);
+        }
+
+        let input: any;
+        try {
+          input = JSON.parse(argumentsText);
+        } catch (error) {
+          throw new Error(
+            `Invalid JSON arguments: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+
+        return `tool_result(${JSON.stringify(await tool(input))})`;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return `tool_result(${JSON.stringify(`Error: ${message}`)})`;
+      }
+    };
   }
   return null;
 }
@@ -72,27 +94,47 @@ ${process.cwd().replace(/\\/g, "/")}
 `;
 
 const conversation: Message[] = [{ role: "system", content: systemPrompt }];
+const sessionLogPath = "session.jsonl";
+
+async function logMessage(message: Message): Promise<void> {
+  await appendFile(sessionLogPath, `${JSON.stringify(message)}\n`, "utf8");
+}
+
+function shortenTerminalText(text: string, maxLength = 500): string {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength)}... (${text.length} chars total)`;
+}
 
 async function runLoop(prompt: string): Promise<void> {
   conversation.push({ role: "user", content: prompt });
+  await logMessage(conversation.at(-1)!);
   while (true) {
     const reply = await sendMessages(conversation);
     conversation.push({ role: "assistant", content: reply });
-    console.log(reply)
+    await logMessage(conversation.at(-1)!);
+    console.log(reply);
 
     const toolCall = extractToolCall(reply);
     if (toolCall === null) break;
 
     const output = await toolCall();
     conversation.push({ role: "user", content: output });
+    await logMessage(conversation.at(-1)!);
+    console.log(shortenTerminalText(output));
   }
 }
 
-process.stdin.setEncoding("utf8");
-process.stdout.write("> ");
-for await (const chunk of process.stdin as AsyncIterable<string>) {
-  const prompt = chunk.trim();
-  if (prompt) await runLoop(prompt);
+async function main(): Promise<void> {
+  await writeFile(sessionLogPath, "", "utf8");
+  await logMessage(conversation[0]!);
+
+  process.stdin.setEncoding("utf8");
   process.stdout.write("> ");
+  for await (const chunk of process.stdin as AsyncIterable<string>) {
+    const prompt = chunk.trim();
+    if (prompt) await runLoop(prompt);
+    process.stdout.write("> ");
+  }
 }
-console.error(JSON.stringify(conversation));
+
+await main();

@@ -16,4 +16,8 @@ Then start the agent from the repository root:
 node coding-harness/src/loop.ts
 ```
 
-To exit the agent, press Ctrl+D at the `>` prompt. The starter writes the conversation to standard error when it exits this way.
+The harness writes each message to `session.jsonl` as it happens. Open this JSONL
+file in a second terminal to inspect the system prompt, prompts, replies, and tool
+results while the agent is running.
+
+To exit the agent, press Ctrl+D at the `>` prompt.
