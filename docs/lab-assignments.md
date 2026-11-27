@@ -2,9 +2,9 @@
 
 The starter in [`coding-harness/src/loop.ts`](../coding-harness/src/loop.ts) is a complete coding agent, and it stops at the first tool call that fails. In this assignment you turn it into a harness that you can work with.
 
-* [Part 1](#part-1-trace-one-turn)
-* [Part 2](#part-2-the-minimum)
-* [Part 3](#part-3-make-it-yours)
+- [Part 1](#part-1-trace-one-turn)
+- [Part 2](#part-2-the-minimum)
+- [Part 3](#part-3-make-it-yours)
 
 ## Goal
 
@@ -36,8 +36,31 @@ node coding-harness/src/loop.ts 2> conversation.json
 4. Press Ctrl+D to exit. Open `conversation.json`.
 5. Find the system prompt, your prompt, the tool call, the tool result, and the answer in the file. Note the `role` of each message.
 6. Count the requests that the harness sent to the model for this one prompt. Say what the second request contained that the first request did not.
+
+- Harnesset skickade 2 anrop till modellen.
+- Det andra anropet innehöll dessutom:
+- Modellens föregående assistentmeddelande med verktygsanropet read(...)
+- Verktygets resultat, tool_result(...), med innehållet i README-filen
+- Första anropet innehöll bara systemprompten och användarens fråga.
+
 7. Start the starter again, this time without `2> conversation.json`. Enter `Read docs/does-not-exist.md and tell me what it says.`
 8. Read what happens. Say where the conversation is now.
+   tool: read({"path": "docs/does-not-exist.md"})
+
+```
+node:internal/modules/run_main:107
+  triggerUncaughtException(
+  ^
+
+[Error: ENOENT: no such file or directory, open 'docs/does-not-exist.md'] {
+errno: -2,
+code: 'ENOENT',
+syscall: 'open',
+path: 'docs/does-not-exist.md'
+}
+
+Node.js v26.8.2
+```
 
 Keep the two prompts. You run them again after each change that you make.
 
@@ -64,6 +87,15 @@ Cover three failures:
 - A tool that throws an error, for example `read` with a path that does not exist.
 - A tool name that the harness does not have.
 - Arguments that are not valid JSON.
+
+```
+Implementerat i loop.ts:
+
+Saknade verktyg: returnerar Unknown tool.
+Ogiltig JSON: returnerar Invalid JSON arguments.
+Verktygsfel: fångar felet och skickar texten som tool_result.
+Agentloopen fortsätter och loggar felet i session.jsonl.
+```
 
 ### Test 2: Recover
 
