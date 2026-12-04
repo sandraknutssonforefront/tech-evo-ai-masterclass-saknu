@@ -10,6 +10,12 @@ Use Node.js 22.19 or later. Set your OpenRouter API key in the terminal:
 export OPENROUTER_API_KEY='YOUR_LAB_KEY'
 ```
 
+Install the harness dependencies from the repository root:
+
+```sh
+npm install --prefix coding-harness
+```
+
 Then start the agent from the repository root:
 
 ```sh
@@ -23,6 +29,9 @@ results while the agent is running.
 At startup, the system prompt includes the current date, operating system, and
 whether the working directory is inside a Git repository. If `AGENTS.md` exists
 in the working directory, its contents are included as project instructions.
+The model uses native function calling through the OpenAI SDK. The `write` and
+`edit` tools reject paths outside the working directory, and `bash` runs in an
+OS filesystem sandbox (`sandbox-exec` on macOS, Bubblewrap on Linux).
 
 Resume a session by passing its JSONL log:
 
