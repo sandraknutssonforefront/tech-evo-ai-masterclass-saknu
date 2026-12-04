@@ -1,6 +1,6 @@
-import { exec } from "node:child_process";
+import { exec, execFile } from "node:child_process";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 interface Message {
   role: "system" | "user" | "assistant";
@@ -76,7 +76,79 @@ function extractToolCall(text: string): (() => Promise<string>) | null {
   return null;
 }
 
-const systemPrompt = `You are a coding assistant operating inside a coding agent harness. Help users inspect files, run commands, and modify code.
+function getOperatingSystem(): string {
+  switch (process.platform) {
+    case "darwin":
+      return "macOS";
+    case "win32":
+      return "Windows";
+    case "linux":
+      return "Linux";
+    default:
+      return process.platform;
+  }
+}
+
+function isGitRepository(): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      ["rev-parse", "--is-inside-work-tree"],
+      { cwd: process.cwd(), encoding: "utf8" },
+      (error, stdout, stderr) => {
+        if (!error) {
+          resolve(stdout.trim() === "true");
+          return;
+        }
+
+        if (error.code === 128 && stderr.includes("not a git repository")) {
+          resolve(false);
+          return;
+        }
+
+        reject(
+          new Error(
+            `Unable to determine whether the working directory is a git repository: ${
+              stderr.trim() || error.message
+            }`,
+          ),
+        );
+      },
+    );
+  });
+}
+
+async function readProjectInstructions(): Promise<string | null> {
+  try {
+    return await readFile(join(process.cwd(), "AGENTS.md"), "utf8");
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+function getLocalDate(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+async function createSystemPrompt(): Promise<string> {
+  const workingDirectory = process.cwd().replace(/\\/g, "/");
+  const gitRepository = await isGitRepository();
+  const projectInstructions = await readProjectInstructions();
+
+  return `You are a coding assistant operating inside a coding agent harness. Help users inspect files, run commands, and modify code.
 <tools>
 - read: Read a file's contents. Arguments: { "path": string }.
 - write: Create or overwrite a file. Arguments: { "path": string, "content": string }.
@@ -89,9 +161,21 @@ Use compact single-line JSON with double quotes. After you receive a tool_result
 </tools>
 
 <cwd>
-${process.cwd().replace(/\\/g, "/")}
+${workingDirectory}
 </cwd>
+
+<environment>
+Current date: ${getLocalDate()}
+Operating system: ${getOperatingSystem()}
+Working directory is a git repository: ${gitRepository ? "yes" : "no"}
+</environment>
+${
+  projectInstructions === null
+    ? ""
+    : `<project_instructions>\n${projectInstructions}\n</project_instructions>`
+}
 `;
+}
 
 const resumeArgumentIndex = process.argv.indexOf("--resume");
 const resumeLogPath =
@@ -165,7 +249,7 @@ async function main(): Promise<void> {
     }
   } else {
     await writeFile(sessionLogPath, "", "utf8");
-    conversation.push({ role: "system", content: systemPrompt });
+    conversation.push({ role: "system", content: await createSystemPrompt() });
     await logMessage(conversation[0]!);
   }
 

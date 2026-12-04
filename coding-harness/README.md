@@ -20,6 +20,10 @@ The harness writes each message to `session.jsonl` as it happens. Open this JSON
 file in a second terminal to inspect the system prompt, prompts, replies, and tool
 results while the agent is running.
 
+At startup, the system prompt includes the current date, operating system, and
+whether the working directory is inside a Git repository. If `AGENTS.md` exists
+in the working directory, its contents are included as project instructions.
+
 Resume a session by passing its JSONL log:
 
 ```sh
